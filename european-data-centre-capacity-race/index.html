@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>European Data Centre Capacity Race | iMS</title>
+<link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #111111;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-family: 'Mulish', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+}
+
+#container {
+  width: 1200px;
+  height: 675px;
+  background: #1A1A1A;
+  position: relative;
+  overflow: hidden;
+}
+
+/* iMS brand accent line — mint green like the corporate identity headers */
+#container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #00FFA5 0%, #04F0F5 100%);
+  z-index: 5;
+}
+
+.title {
+  position: absolute;
+  top: 28px;
+  left: 48px;
+  z-index: 2;
+}
+
+.title h1 {
+  font-size: 24px;
+  font-weight: 800;
+  color: #f0f0f0;
+  letter-spacing: -0.3px;
+  line-height: 1.3;
+}
+
+.title .subtitle {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #757575;
+  margin-top: 3px;
+}
+
+.period-display {
+  position: absolute;
+  right: 48px;
+  bottom: 70px;
+  font-size: 120px;
+  font-weight: 900;
+  letter-spacing: -4px;
+  z-index: 1;
+  user-select: none;
+  pointer-events: none;
+  line-height: 1;
+  text-align: right;
+}
+
+.period-year {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.period-sub {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: rgba(0, 255, 165, 0.12);
+  margin-top: -2px;
+  text-transform: uppercase;
+}
+
+.footer {
+  position: absolute;
+  bottom: 46px;
+  left: 48px;
+  right: 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 2;
+}
+
+.source-text {
+  font-size: 10px;
+  color: #444444;
+  align-self: flex-end;
+  margin-bottom: -16px;
+}
+
+.brand-logo {
+  height: 44px;
+  opacity: 0.7;
+}
+
+.controls {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 10;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+
+.controls:hover {
+  opacity: 1;
+}
+
+.controls button {
+  font-family: 'Mulish', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid #2a2a2a;
+  background: rgba(26, 26, 26, 0.9);
+  color: #757575;
+  cursor: pointer;
+  transition: all 0.2s;
+  backdrop-filter: blur(4px);
+}
+
+.controls button:hover {
+  background: #2a2a2a;
+  color: #00FFA5;
+  border-color: #00FFA544;
+}
+
+svg text {
+  font-family: 'Mulish', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+</style>
+</head>
+<body>
+
+<div id="container">
+  <div class="title">
+    <h1>European Data Centre Capacity by City</h1>
+    <div class="subtitle">Total colocation IT load (MW) — JLL tracked markets, 2016–2025</div>
+  </div>
+
+  <div class="period-display">
+    <span class="period-year" id="periodYear">2016</span>
+  </div>
+
+  <div class="footer">
+    <img src="https://cdn.prod.website-files.com/64b579ae28fd159d30dafe0e/66bf61978e7d811e89a3c266_iMS%20logo.webp" alt="iMS" class="brand-logo">
+    <span class="source-text">Source: JLL EMEA Data Centre Report Q4 2023 + CBRE European Data Centres Q2 2025. 2024 = JLL forecast, 2025 = CBRE projected new supply.</span>
+  </div>
+
+  <div class="controls">
+    <button id="playBtn" onclick="togglePlay()">&#9654; Play</button>
+    <button onclick="replay()">&#8634; Replay</button>
+  </div>
+</div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// DATA — JLL EMEA Data Centre Report Q4 2023
+//
+// Total colocation IT load (MW) by European metro
+//
+// CONFIRMED (from JLL per-market bar charts):
+//   2016–2023: London, Frankfurt, Amsterdam, Paris, Dublin
+//   2023 snapshot: Madrid (107MW), Berlin (92MW), Warsaw (74MW)
+//   2024: JLL forecast per-market figures
+//
+// ESTIMATED (secondary markets pre-2023):
+//   Madrid, Berlin, Warsaw 2016–2022 derived from JLL new supply
+//   data, growth commentary, and working backward from 2023.
+//
+// Cross-reference (JLL Q4 2023 table, page 6):
+//   London 979, Frankfurt 722, Amsterdam 496, Paris 416,
+//   Dublin 256, Madrid 107, Berlin 92, Warsaw 74
+//
+// Note: JLL "Colocation Total IT Load" differs from CBRE "Total
+// Supply" (~15-20% higher) due to cooling/overhead inclusion.
+// ═══════════════════════════════════════════════════════════════
+
+const markets = [
+  "London",
+  "Frankfurt",
+  "Amsterdam",
+  "Paris",
+  "Dublin",
+  "Madrid",
+  "Berlin",
+  "Warsaw"
+];
+
+// iMS brand palette: #00FFA5 (green), #04F0F5 (cyan),
+// #A25EB5 (purple), #FF3ECE (pink), #757575 (grey)
+const colors = {
+  "London":    "#04F0F5",  // iMS cyan
+  "Frankfurt": "#00FFA5",  // iMS mint green
+  "Amsterdam": "#f97316",  // orange (Dutch association)
+  "Paris":     "#FF3ECE",  // iMS magenta
+  "Dublin":    "#10b981",  // emerald green
+  "Madrid":    "#eab308",  // gold
+  "Berlin":    "#A25EB5",  // iMS purple
+  "Warsaw":    "#ef4444"   // red
+};
+
+// ── DATA ────────────────────────────────────────────────────
+// FLAPD markets: Confirmed from JLL Q4 2023 per-market bar charts
+// Secondary markets (Madrid, Berlin, Warsaw): 2023 confirmed,
+// 2016-2022 estimated from JLL new supply + growth context
+// 2024: JLL forecasts from per-market pages
+const keyframeData = {
+  "2016": {
+    "London": 463, "Frankfurt": 236, "Amsterdam": 298,
+    "Paris": 173, "Dublin": 78,
+    "Madrid": 20, "Berlin": 18, "Warsaw": 8
+  },
+  "2017": {
+    "London": 496, "Frankfurt": 286, "Amsterdam": 358,
+    "Paris": 193, "Dublin": 98,
+    "Madrid": 23, "Berlin": 22, "Warsaw": 12
+  },
+  "2018": {
+    "London": 566, "Frankfurt": 320, "Amsterdam": 377,
+    "Paris": 223, "Dublin": 112,
+    "Madrid": 28, "Berlin": 30, "Warsaw": 18
+  },
+  "2019": {
+    "London": 646, "Frankfurt": 365, "Amsterdam": 422,
+    "Paris": 253, "Dublin": 127,
+    "Madrid": 34, "Berlin": 38, "Warsaw": 24
+  },
+  "2020": {
+    "London": 718, "Frankfurt": 448, "Amsterdam": 423,
+    "Paris": 255, "Dublin": 127,
+    "Madrid": 44, "Berlin": 45, "Warsaw": 30
+  },
+  "2021": {
+    "London": 816, "Frankfurt": 500, "Amsterdam": 434,
+    "Paris": 286, "Dublin": 132,
+    "Madrid": 64, "Berlin": 58, "Warsaw": 42
+  },
+  "2022": {
+    "London": 906, "Frankfurt": 588, "Amsterdam": 448,
+    "Paris": 349, "Dublin": 187,
+    "Madrid": 84, "Berlin": 92, "Warsaw": 54
+  },
+  "2023": {
+    "London": 979, "Frankfurt": 722, "Amsterdam": 496,
+    "Paris": 416, "Dublin": 256,
+    "Madrid": 107, "Berlin": 92, "Warsaw": 74
+  },
+  "2024": {  // JLL forecast
+    "London": 1104, "Frankfurt": 867, "Amsterdam": 547,
+    "Paris": 492, "Dublin": 326,
+    "Madrid": 165, "Berlin": 128, "Warsaw": 115
+  },
+  "2025": {  // JLL 2024 base + CBRE full-year 2025 new supply projections
+    // Frankfurt crosses 1GW! Paris overtakes Amsterdam!
+    // CBRE new supply: Frankfurt +187, London +171, Paris +87, Dublin +89, Amsterdam +31
+    "London": 1275, "Frankfurt": 1054, "Amsterdam": 578,
+    "Paris": 579, "Dublin": 415,
+    "Madrid": 210, "Berlin": 155, "Warsaw": 140
+  }
+};
+
+const periods = Object.keys(keyframeData);
+
+const keyframes = periods.map(period => ({
+  label: period,
+  values: keyframeData[period]
+}));
+
+
+// ═══════════════════════════════════════════════════════════════
+// GENERATE INTERPOLATED FRAMES
+// 90 frames per year transition (~1.5s at 60fps)
+// Total: 9 transitions × 90 = 810 frames + 180 hold = ~16.5s
+// ═══════════════════════════════════════════════════════════════
+
+// Continuous linear interpolation across ALL keyframes
+// No easing = no pause between years = smooth continuous growth
+const FRAMES_PER_TRANSITION = 90;
+const totalTransitions = keyframes.length - 1;
+const totalFrames = totalTransitions * FRAMES_PER_TRANSITION;
+const allFrames = [];
+
+for (let i = 0; i <= totalFrames; i++) {
+  // Global progress 0..1 across entire animation
+  const globalT = i / totalFrames;
+
+  // Which segment are we in, and how far through it?
+  const segmentFloat = globalT * totalTransitions;
+  const seg = Math.min(Math.floor(segmentFloat), totalTransitions - 1);
+  const t = segmentFloat - seg; // linear 0..1 within segment
+
+  const from = keyframes[seg];
+  const to = keyframes[seg + 1];
+
+  const data = markets.map(market => ({
+    market,
+    value: from.values[market] + (to.values[market] - from.values[market]) * t
+  }));
+  data.sort((a, b) => b.value - a.value);
+  data.forEach((d, i) => d.rank = i);
+
+  // Year label flips at midpoint of each segment
+  const label = t < 0.5 ? from.label : to.label;
+
+  allFrames.push({ label, data });
+}
+
+// Hold on final frame for 3 seconds (180 frames)
+const lastFrame = allFrames[allFrames.length - 1];
+for (let i = 0; i < 180; i++) {
+  allFrames.push(lastFrame);
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+// CHART DIMENSIONS (8 bars)
+// ═══════════════════════════════════════════════════════════════
+
+const W = 1200;
+const H = 675;
+const margin = { top: 88, right: 130, bottom: 80, left: 180 };
+const numBars = 8;
+
+const barHeight = 46;
+const barPadding = 12;
+const barTotal = barHeight + barPadding;
+
+const svg = d3.select("#container")
+  .append("svg")
+  .attr("width", W)
+  .attr("height", H)
+  .style("position", "absolute")
+  .style("top", 0)
+  .style("left", 0);
+
+const gridGroup = svg.append("g").attr("class", "grid");
+const barGroup = svg.append("g").attr("class", "bars");
+
+const x = d3.scaleLinear().range([margin.left, W - margin.right]);
+const formatValue = d3.format(",.0f");
+
+const periodYear = document.getElementById("periodYear");
+
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+
+function render(frame) {
+  periodYear.textContent = frame.label;
+
+  const maxVal = d3.max(frame.data, d => d.value);
+  x.domain([0, maxVal * 1.15]);
+
+  // Grid lines
+  const ticks = x.ticks(5);
+  const gridBottom = margin.top + numBars * barTotal - barPadding + 10;
+
+  gridGroup.selectAll(".grid-line")
+    .data(ticks, d => d)
+    .join(
+      enter => enter.append("line")
+        .attr("class", "grid-line")
+        .attr("x1", d => x(d))
+        .attr("x2", d => x(d))
+        .attr("y1", margin.top - 10)
+        .attr("y2", gridBottom)
+        .attr("stroke", "#2a2a2a")
+        .attr("stroke-width", 1)
+        .attr("opacity", 0),
+      update => update
+        .attr("x1", d => x(d))
+        .attr("x2", d => x(d))
+        .attr("opacity", 0.5),
+      exit => exit.remove()
+    );
+
+  gridGroup.selectAll(".grid-label")
+    .data(ticks, d => d)
+    .join(
+      enter => enter.append("text")
+        .attr("class", "grid-label")
+        .attr("x", d => x(d))
+        .attr("y", margin.top - 16)
+        .attr("text-anchor", "middle")
+        .attr("fill", "#555555")
+        .attr("font-size", "10px")
+        .attr("font-weight", "500")
+        .text(d => d >= 1000 ? (d / 1000).toFixed(1) + "K" : d),
+      update => update
+        .attr("x", d => x(d))
+        .text(d => d >= 1000 ? (d / 1000).toFixed(1) + "K" : d),
+      exit => exit.remove()
+    );
+
+  // Bars
+  barGroup.selectAll(".bar-rect")
+    .data(frame.data, d => d.market)
+    .join("rect")
+    .attr("class", "bar-rect")
+    .attr("fill", d => colors[d.market])
+    .attr("x", margin.left)
+    .attr("y", d => margin.top + d.rank * barTotal)
+    .attr("width", d => Math.max(0, x(d.value) - margin.left))
+    .attr("height", barHeight)
+    .attr("rx", 4)
+    .attr("opacity", 0.85);
+
+  // Bar highlight (top edge glow)
+  barGroup.selectAll(".bar-highlight")
+    .data(frame.data, d => d.market)
+    .join("rect")
+    .attr("class", "bar-highlight")
+    .attr("fill", d => colors[d.market])
+    .attr("x", margin.left)
+    .attr("y", d => margin.top + d.rank * barTotal)
+    .attr("width", d => Math.max(0, x(d.value) - margin.left))
+    .attr("height", 2)
+    .attr("rx", 1)
+    .attr("opacity", 0.4);
+
+  // Market labels
+  barGroup.selectAll(".market-label")
+    .data(frame.data, d => d.market)
+    .join("text")
+    .attr("class", "market-label")
+    .attr("x", margin.left - 14)
+    .attr("y", d => margin.top + d.rank * barTotal + barHeight / 2)
+    .attr("dy", "0.35em")
+    .attr("text-anchor", "end")
+    .attr("fill", "#cccccc")
+    .attr("font-size", "13px")
+    .attr("font-weight", "700")
+    .text(d => d.market);
+
+  // Value labels
+  barGroup.selectAll(".value-label")
+    .data(frame.data, d => d.market)
+    .join("text")
+    .attr("class", "value-label")
+    .attr("x", d => x(d.value) + 8)
+    .attr("y", d => margin.top + d.rank * barTotal + barHeight / 2)
+    .attr("dy", "0.35em")
+    .attr("text-anchor", "start")
+    .attr("fill", d => colors[d.market])
+    .attr("font-size", "13px")
+    .attr("font-weight", "800")
+    .attr("opacity", 0.9)
+    .text(d => formatValue(d.value) + " MW");
+}
+
+// Initial render
+render(allFrames[0]);
+
+
+// ═══════════════════════════════════════════════════════════════
+// ANIMATION CONTROLS
+// ═══════════════════════════════════════════════════════════════
+
+let frameIndex = 0;
+let playing = false;
+let animationId = null;
+
+function tick() {
+  if (!playing || frameIndex >= allFrames.length) {
+    if (frameIndex >= allFrames.length) {
+      playing = false;
+      document.getElementById("playBtn").innerHTML = "&#9654; Play";
+    }
+    return;
+  }
+
+  render(allFrames[frameIndex]);
+  frameIndex++;
+  animationId = requestAnimationFrame(tick);
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById("playBtn").innerHTML = playing ? "&#9646;&#9646; Pause" : "&#9654; Play";
+  if (playing) {
+    if (frameIndex >= allFrames.length) frameIndex = 0;
+    tick();
+  }
+}
+
+function replay() {
+  playing = false;
+  cancelAnimationFrame(animationId);
+  frameIndex = 0;
+  render(allFrames[0]);
+  setTimeout(() => {
+    playing = true;
+    document.getElementById("playBtn").innerHTML = "&#9646;&#9646; Pause";
+    tick();
+  }, 600);
+}
+
+// Keyboard: Space = play/pause, R = replay
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  if (e.code === "KeyR") { replay(); }
+});
+
+// Auto-play after 1.5 seconds
+setTimeout(() => {
+  playing = true;
+  document.getElementById("playBtn").innerHTML = "&#9646;&#9646; Pause";
+  tick();
+}, 1500);
+</script>
+</body>
+</html>
